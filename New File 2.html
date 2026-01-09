@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wallet - Unique Edition</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        :root { 
+            --primary: #6c5ce7; 
+            --secondary: #a29bfe;
+            --bg: #0f172a; 
+            --card: #1e293b;
+            --text: #f8fafc;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+        /* Splash Screen */
+        #splash { position: fixed; inset: 0; background: var(--bg); z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #splash h1 { font-size: 3.5rem; color: var(--primary); animation: glow 2s infinite alternate; }
+        @keyframes glow { from { text-shadow: 0 0 10px #6c5ce7; } to { text-shadow: 0 0 30px #a29bfe; } }
+
+        /* Auth UI */
+        .auth-card { padding: 30px; display: none; margin-top: 50px; animation: fadeIn 0.5s; }
+        .input-box { width: 100%; padding: 15px; margin: 10px 0; border: 1px solid #334155; border-radius: 12px; background: var(--card); color: white; font-size: 16px; transition: 0.3s; }
+        .input-box:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 10px rgba(108, 92, 231, 0.2); }
+        .btn-main { width: 100%; padding: 15px; background: linear-gradient(45deg, var(--primary), var(--secondary)); color: white; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+
+        /* App UI */
+        #app { display: none; }
+        .header { background: linear-gradient(135deg, #1e1b4b 0%, #1e293b 100%); padding: 50px 20px; border-radius: 0 0 40px 40px; text-align: center; border-bottom: 2px solid #334155; }
+        .balance-box { font-size: 42px; font-weight: 800; color: white; }
+        .bonus-box { font-size: 15px; color: #10b981; margin-top: 5px; font-weight: 600; }
+
+        /* Action Buttons */
+        .action-row { display: flex; justify-content: center; gap: 20px; margin-top: -30px; }
+        .act-btn { background: var(--card); padding: 20px 40px; border-radius: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.3); font-weight: bold; color: white; cursor: pointer; border: 1px solid #334155; }
+
+        /* Navigation */
+        .nav { position: fixed; bottom: 0; width: 100%; background: #1e293b; display: flex; justify-content: space-around; padding: 15px; border-top: 1px solid #334155; z-index: 1000; }
+        .nav-item { text-align: center; font-size: 11px; color: #94a3b8; cursor: pointer; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item i { font-size: 22px; margin-bottom: 4px; }
+
+        /* Pages */
+        .page { display: none; padding: 25px; padding-bottom: 100px; animation: slideUp 0.4s; }
+        .page.active { display: block; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Method Cards */
+        .method-card { background: var(--card); padding: 15px; border-radius: 20px; margin-bottom: 15px; text-align: center; border: 1px solid #334155; }
+        .method-card img { width: 100%; height: 110px; object-fit: contain; border-radius: 10px; }
+
+        /* Unique History Cards */
+        .hist-card { background: var(--card); padding: 18px; border-radius: 18px; margin-bottom: 15px; border-left: 6px solid #475569; position: relative; }
+        .hist-card.Approve { border-left-color: #10b981; }
+        .hist-card.Rejected { border-left-color: #ef4444; }
+        .hist-card.Pending { border-left-color: #f59e0b; }
+        .status-badge { position: absolute; right: 15px; top: 18px; font-size: 11px; padding: 4px 10px; border-radius: 20px; font-weight: bold; }
+
+        .copy-box { background: var(--glass); padding: 15px; border-radius: 12px; margin: 10px 0; cursor: pointer; border: 1.5px dashed var(--primary); text-align: center; color: var(--secondary); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="splash">
+        <h1>WALLET</h1>
+        <div style="width:150px; height:4px; background:#334155; border-radius:10px; overflow:hidden; margin-top:20px;">
+            <div style="width:0; height:100%; background:var(--primary); animation: load 2.5s forwards;"></div>
+        </div>
+    </div>
+    <style> @keyframes load { to { width: 100%; } } </style>
+
+    <!-- Auth -->
+    <div id="auth" class="auth-card">
+        <div id="login-form">
+            <h2 style="text-align:center; margin-bottom:25px;">লগইন</h2>
+            <input type="email" id="log_email" placeholder="ইমেইল" class="input-box">
+            <input type="password" id="log_pass" placeholder="পাসওয়ার্ড" class="input-box">
+            <button class="btn-main" onclick="handleLogin()">প্রবেশ করুন</button>
+            <p onclick="toggleAuth(true)" style="text-align:center; margin-top:20px; color:var(--primary); cursor:pointer;">অ্যাকাউন্ট নেই? রেজিস্ট্রেশন</p>
+        </div>
+        <div id="signup-form" style="display:none">
+            <h2 style="text-align:center; margin-bottom:25px;">রেজিস্ট্রেশন</h2>
+            <input type="text" id="reg_fname" placeholder="নাম" class="input-box">
+            <input type="text" id="reg_phone" placeholder="ফোন নাম্বার" class="input-box">
+            <input type="email" id="reg_email" placeholder="ইমেইল" class="input-box">
+            <input type="password" id="reg_pass" placeholder="পাসওয়ার্ড" class="input-box">
+            <button class="btn-main" onclick="handleSignup()">অ্যাকাউন্ট খুলুন</button>
+            <p onclick="toggleAuth(false)" style="text-align:center; margin-top:20px; cursor:pointer;">ইতিমধ্যে অ্যাকাউন্ট আছে? লগইন</p>
+        </div>
+    </div>
+
+    <div id="app">
+        <div class="header">
+            <div class="balance-box">৳ <span id="display_bal">0.00</span></div>
+            <div class="bonus-box">বোনাস কমিশন: ৳ <span id="display_bonus">0.00</span></div>
+        </div>
+
+        <div class="action-row">
+            <div class="act-btn" onclick="showPage('dp-section')">DP</div>
+            <div class="act-btn" onclick="showPage('wd-section')">WD</div>
+        </div>
+
+        <!-- Order Page (DP/WD site) -->
+        <div id="dp-section" class="page">
+            <h3>DP অর্ডার (Site)</h3>
+            <select id="dp_site" class="input-box">
+                <option>1xBet</option><option>Melbet</option><option>BetOnGame</option>
+            </select>
+            <input type="text" id="dp_uid" placeholder="ইউআইডি (UID)" class="input-box">
+            <input type="number" id="dp_amt" placeholder="অ্যামাউন্ট" class="input-box">
+            <button class="btn-main" onclick="requestDP()">অর্ডার কনফার্ম</button>
+        </div>
+
+        <div id="wd-section" class="page">
+            <h3>WD ভেরিফাই (Site)</h3>
+            <div style="display:flex; gap:10px; margin-bottom:15px;">
+                <button class="btn-main" style="padding:10px" onclick="loadSiteWD('1xBet')">1xBet</button>
+                <button class="btn-main" style="padding:10px" onclick="loadSiteWD('Melbet')">Melbet</button>
+                <button class="btn-main" style="padding:10px" onclick="loadSiteWD('BetOnGame')">BetOnGame</button>
+            </div>
+            <div id="wd_details" style="display:none">
+                <p id="wd_site_name" style="font-weight:bold; color:var(--primary)"></p>
+                <div class="copy-box" id="wd_site_addr" onclick="copy(this.innerText)">লোড হচ্ছে...</div>
+                <input type="number" id="wd_amt" placeholder="অ্যামাউন্ট" class="input-box">
+                <input type="text" id="wd_uid" placeholder="ইউআইডি" class="input-box">
+                <input type="text" id="wd_code" placeholder="কোড" class="input-box">
+                <button class="btn-main" onclick="requestWD()">ভেরিফাই রিকোয়েস্ট</button>
+            </div>
+        </div>
+
+        <!-- Deposit Page -->
+        <div id="deposit-page" class="page">
+            <h3>ডিপোজিট মাধ্যম (Recharge)</h3>
+            <div id="dep_methods_list"></div>
+            <div id="dep_form" style="display:none; background:var(--card); padding:20px; border-radius:20px; border:1px solid #334155;">
+                <h4 id="dep_m_name" style="color:var(--primary)"></h4>
+                <div class="copy-box" id="dep_m_num" onclick="copy(this.innerText)"></div>
+                <input type="number" id="dep_m_amt" placeholder="অ্যামাউন্ট (মিন ১০০০)" class="input-box">
+                <input type="text" id="dep_m_txid" placeholder="ট্রানজেকশন আইডি (TxID)" class="input-box">
+                <button class="btn-main" onclick="submitWalletOrder('Deposit')">সাবমিট করুন</button>
+            </div>
+        </div>
+
+        <!-- Withdraw Page -->
+        <div id="cashout-page" class="page">
+            <h3>উত্তোলন (Cash Out)</h3>
+            <div id="cashout_methods_list"></div>
+            <div id="co_form" style="display:none; background:var(--card); padding:20px; border-radius:20px; border:1px solid #334155;">
+                <h4 id="co_m_name" style="color:var(--primary)"></h4>
+                <input type="number" id="co_m_amt" placeholder="অ্যামাউন্ট (মিন ১৫০)" class="input-box">
+                <input type="text" id="co_m_phone" placeholder="আপনার নাম্বার" class="input-box">
+                <button class="btn-main" onclick="submitWalletOrder('Withdraw')">উত্তোলন রিকোয়েস্ট</button>
+            </div>
+        </div>
+
+        <!-- History Page -->
+        <div id="history-page" class="page">
+            <h3>হিস্টোরি</h3>
+            <div id="hist_container"></div>
+        </div>
+
+        <!-- Profile Page -->
+        <div id="profile-page" class="page" style="text-align:center">
+            <div style="background:var(--card); padding:30px; border-radius:30px; border:1px solid #334155;">
+                <img src="https://cdn-icons-png.flaticon.com/512/3135/3135715.png" width="100" style="margin-bottom:15px;">
+                <h3>UID: <span id="prof_uid">000000</span></h3>
+                <div class="copy-box" style="background:#25D366; color:white; border:none; margin-top:25px;" onclick="openLink('wa')"><i class="fab fa-whatsapp"></i> WhatsApp Service</div>
+                <div class="copy-box" style="background:#0088cc; color:white; border:none" onclick="openLink('tg')"><i class="fab fa-telegram"></i> Telegram Service</div>
+            </div>
+        </div>
+
+        <!-- Nav Bar -->
+        <div class="nav">
+            <div class="nav-item" onclick="showPage('dp-section')"><i class="fas fa-shopping-bag"></i><br>অর্ডার</div>
+            <div class="nav-item" onclick="showPage('deposit-page')"><i class="fas fa-plus-circle"></i><br>ডিপোজিট</div>
+            <div class="nav-item" onclick="showPage('cashout-page')"><i class="fas fa-minus-circle"></i><br>উত্তোলন</div>
+            <div class="nav-item" onclick="showPage('history-page'); loadHistory();"><i class="fas fa-history"></i><br>হিস্টোরি</div>
+            <div class="nav-item" onclick="showPage('profile-page')"><i class="fas fa-user-circle"></i><br>প্রোফাইল</div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyBQK2DcHFjXC5ZrOinMpj3-pcPMXRhBXls",
+            authDomain: "wallet-101f1.firebaseapp.com",
+            projectId: "wallet-101f1",
+            storageBucket: "wallet-101f1.firebasestorage.app",
+            messagingSenderId: "694416140466",
+            appId: "1:694416140466:web:d1a2980e715d927a7181ab",
+            measurementId: "G-M2BKDJPM0P"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let currentUser = null;
+        let siteConfig = {};
+
+        setTimeout(() => { 
+            document.getElementById('splash').style.display = 'none'; 
+            document.getElementById('auth').style.display = 'block'; 
+        }, 3000);
+
+        db.ref('config').on('value', snap => { siteConfig = snap.val() || {}; loadMethods(); });
+
+        function toggleAuth(signup) {
+            document.getElementById('login-form').style.display = signup ? 'none' : 'block';
+            document.getElementById('signup-form').style.display = signup ? 'block' : 'none';
+        }
+
+        function handleSignup() {
+            let email = document.getElementById('reg_email').value.trim();
+            let pass = document.getElementById('reg_pass').value.trim();
+            let fname = document.getElementById('reg_fname').value.trim();
+            if(!email || !pass || !fname) return alert("সব তথ্য দিন");
+
+            let uid = Math.floor(100000 + Math.random() * 900000);
+            db.ref('users/' + uid).set({
+                fname: fname, email: email, pass: pass, uid: uid, 
+                bal: 0, bonus: 0, blocked: false, date: new Date().toLocaleDateString()
+            }).then(() => { alert("সফল! লগইন করুন।"); toggleAuth(false); });
+        }
+
+        function handleLogin() {
+            let email = document.getElementById('log_email').value.trim();
+            let pass = document.getElementById('log_pass').value.trim();
+            db.ref('users').once('value').then((snap) => {
+                let users = snap.val();
+                let found = Object.values(users || {}).find(u => u.email === email && u.pass === pass);
+                if(found) {
+                    if(found.blocked) return alert("অ্যাকাউন্ট ব্লক!");
+                    currentUser = found;
+                    checkBonusTransfer();
+                    startApp();
+                } else alert("ভুল তথ্য!");
+            });
+        }
+
+        function checkBonusTransfer() {
+            const today = new Date();
+            const currentMonth = today.getMonth() + '-' + today.getFullYear();
+            if(today.getDate() === 1 && localStorage.getItem('last_bonus') !== currentMonth) {
+                if(currentUser.bonus > 0) {
+                    let newBal = (currentUser.bal || 0) + currentUser.bonus;
+                    db.ref('users/' + currentUser.uid).update({ bal: newBal, bonus: 0 });
+                    localStorage.setItem('last_bonus', currentMonth);
+                    alert("মাসের ১ তারিখ! আপনার সব বোনাস মেইন ব্যালেন্সে যুক্ত হয়েছে।");
+                }
+            }
+        }
+
+        function startApp() {
+            document.getElementById('auth').style.display = 'none';
+            document.getElementById('app').style.display = 'block';
+            db.ref('users/' + currentUser.uid).on('value', snap => {
+                currentUser = snap.val();
+                if(currentUser) {
+                    document.getElementById('display_bal').innerText = (currentUser.bal || 0).toFixed(2);
+                    document.getElementById('display_bonus').innerText = (currentUser.bonus || 0).toFixed(2);
+                    document.getElementById('prof_uid').innerText = currentUser.uid;
+                }
+            });
+        }
+
+        function showPage(id) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        }
+
+        function loadMethods() {
+            const list = ['bkash', 'nagad', 'rocket'];
+            ['dep_methods_list', 'cashout_methods_list'].forEach(id => {
+                const cont = document.getElementById(id);
+                if(cont && siteConfig) {
+                    cont.innerHTML = list.map(m => `
+                        <div class="method-card" onclick="${id.includes('dep')?'openD':'openC'}('${m}')">
+                            <img src="${siteConfig[m]?.img || ''}">
+                            <h4>${m.toUpperCase()}</h4>
+                        </div>`).join('');
+                }
+            });
+        }
+
+        function openD(m) { 
+            document.getElementById('dep_form').style.display='block'; 
+            document.getElementById('dep_m_name').innerText=m; 
+            document.getElementById('dep_m_num').innerText=siteConfig[m]?.num || "No Number"; 
+        }
+        function openC(m) { 
+            document.getElementById('co_form').style.display='block'; 
+            document.getElementById('co_m_name').innerText=m; 
+        }
+
+        function submitWalletOrder(type) {
+            let amt = parseFloat(document.getElementById(type==='Deposit'?'dep_m_amt':'co_m_amt').value);
+            let info = type==='Deposit' ? document.getElementById('dep_m_txid').value : document.getElementById('co_m_phone').value;
+            let method = document.getElementById(type==='Deposit'?'dep_m_name':'co_m_name').innerText;
+
+            if(!amt || !info) return alert("সব তথ্য দিন!");
+            if(type === 'Withdraw' && currentUser.bal < amt) return alert("ব্যালেন্স নেই!");
+
+            db.ref('orders').push({
+                uid: currentUser.uid, type: type, amount: amt, 
+                method: method, info: info, status: 'Pending', date: new Date().toLocaleString()
+            }).then(() => { alert("সফল!"); showPage('history-page'); loadHistory(); });
+        }
+
+        function loadHistory() {
+            db.ref('orders').orderByChild('uid').equalTo(currentUser.uid).on('value', snap => {
+                let orders = snap.val();
+                let html = "";
+                if(orders) {
+                    Object.values(orders).reverse().forEach(o => {
+                        html += `
+                        <div class="hist-card ${o.status}">
+                            <div class="status-badge" style="background:${o.status==='Approve'?'#10b981':(o.status==='Rejected'?'#ef4444':'#f59e0b')}">${o.status}</div>
+                            <p style="font-weight:bold">${o.type} (${o.method})</p>
+                            <p style="font-size:13px; opacity:0.8; margin-top:4px;">অ্যামাউন্ট: ৳${o.amount} | তথ্য: ${o.info}</p>
+                            <small style="opacity:0.5">${o.date}</small>
+                        </div>`;
+                    });
+                }
+                document.getElementById('hist_container').innerHTML = html || "<p style='text-align:center; opacity:0.5;'>কোন হিস্টোরি নেই</p>";
+            });
+        }
+
+        function loadSiteWD(site) {
+            document.getElementById('wd_details').style.display = 'block';
+            document.getElementById('wd_site_name').innerText = site;
+            let key = 'addr_' + site.toLowerCase() + '_1';
+            document.getElementById('wd_site_addr').innerText = siteConfig[key] || "ঠিকানা নেই";
+        }
+
+        function requestDP() {
+            let site = document.getElementById('dp_site').value;
+            let uid = document.getElementById('dp_uid').value;
+            let amt = parseFloat(document.getElementById('dp_amt').value);
+            if(!amt || !uid) return alert("সব তথ্য দিন");
+            if(currentUser.bal < amt) return alert("ব্যালেন্স নেই!");
+            db.ref('orders').push({
+                uid: currentUser.uid, type: 'DP Site', amount: amt, 
+                method: site, info: 'Site UID: '+uid, status: 'Pending', date: new Date().toLocaleString()
+            }).then(() => alert("DP রিকোয়েস্ট পাঠানো হয়েছে!"));
+        }
+
+        function requestWD() {
+            let site = document.getElementById('wd_site_name').innerText;
+            let amt = parseFloat(document.getElementById('wd_amt').value);
+            let uid = document.getElementById('wd_uid').value;
+            let code = document.getElementById('wd_code').value;
+            if(!amt || !uid || !code) return alert("সব তথ্য দিন");
+            db.ref('orders').push({
+                uid: currentUser.uid, type: 'WD Site', amount: amt, 
+                method: site, info: `UID: ${uid}, Code: ${code}`, status: 'Pending', date: new Date().toLocaleString()
+            }).then(() => alert("WD রিকোয়েস্ট পাঠানো হয়েছে!"));
+        }
+
+        function copy(t) { navigator.clipboard.writeText(t); alert("কপি হয়েছে!"); }
+        function openLink(type) { if(siteConfig[type]) window.open(siteConfig[type]); }
+    </script>
+</body>
+</html>
